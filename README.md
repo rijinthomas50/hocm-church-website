@@ -1,18 +1,32 @@
 # React + TypeScript + Vite
 
-## Local admin demo
+## Admin authentication
 
-The admin login is a **local-only demo**, not real authentication. It makes no API calls and is enabled only with `npm run dev`. Use username `admin` and password `admin@123`. These credentials are included in the frontend code and can be discovered or bypassed, so do not deploy or use them to protect real admin data.
+Admin login is handled by server-side Vercel Functions under `api/admin`. The password is not embedded in frontend code. A successful login sets an eight-hour, signed, `HttpOnly`, `SameSite=Strict` session cookie; the session endpoint verifies it before showing the dashboard.
 
-Start the local site with:
+### Local development
+
+Copy `.env.development.local.example` to `.env.development.local` and set a local username, password, and session secret. In PowerShell, use `Copy-Item .env.development.local.example .env.development.local`. Keep this file private; it is ignored by Git. The session secret must contain at least 32 bytes.
+
+Run the frontend and local API together:
 
 ```powershell
 npm run dev
 ```
 
-The admin login is disabled in production builds, including Vercel. Real deployed admin access requires server-side authentication. Admin content is still stored in browser local storage and is not shared with visitors or other browsers.
+The website runs at `http://localhost:5174`; Vite proxies `/api` requests to the local auth server.
 
-**Content storage limitation:** content edits are currently stored in browser local storage. They are not shared across different admins' browsers or published to all visitors. A shared database and server-side content API must be connected before using the CMS for live parish content.
+### Vercel deployment
+
+In the Vercel project, open **Settings → Environment Variables** and add these as **Secret** values for **Production** (and Preview if you want admin access on preview deployments):
+
+- `ADMIN_USERNAME` — for example, `admin`
+- `ADMIN_PASSWORD` — use a unique, strong password. Do not use the demo password shared in chat.
+- `ADMIN_SESSION_SECRET` — a random secret of at least 32 bytes. Generate one locally with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and do not share it.
+
+Do not prefix these names with `VITE_`; that prefix would expose values to browser code. Save the variables, push the code containing the `api/admin` functions, and let Vercel create a new deployment. Vercel runs those functions automatically; no separate production API process is needed.
+
+Admin content is still stored in browser local storage and is not shared with visitors or other browsers. A shared database and content API are needed to publish edits to all visitors.
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

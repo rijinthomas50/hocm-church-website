@@ -15,7 +15,7 @@ afterEach(() => {
 })
 
 describe('admin authentication', () => {
-  it('provides the local demo sign-in form without an API request', () => {
+  it('shows the sign-in form without making an API request until submission', () => {
     render(<MemoryRouter><AdminLogin /></MemoryRouter>)
     expect(screen.getByLabelText('Username')).toHaveAttribute('type', 'text')
     expect(screen.getByLabelText('Username')).toHaveValue('admin')
@@ -24,26 +24,28 @@ describe('admin authentication', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('opens the local demo dashboard with the fixed admin credentials', async () => {
-    sessionStorage.clear()
+  it('opens the dashboard after the server accepts the credentials and session', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({ ok: true, status: 200 } as Response)
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ authenticated: true }) } as Response)
 
     render(<MemoryRouter initialEntries={['/admin/login']}><Routes><Route path="/admin" element={<AdminApp />} /><Route path="/admin/login" element={<AdminLogin />} /></Routes></MemoryRouter>)
 
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'admin@123' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'configured-password' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(await screen.findByRole('heading', { name: 'Events' })).toBeInTheDocument()
-    expect(fetch).not.toHaveBeenCalled()
+    expect(fetch).toHaveBeenNthCalledWith(1, '/api/admin/login', expect.objectContaining({ method: 'POST' }))
+    expect(fetch).toHaveBeenNthCalledWith(2, '/api/admin/session', { credentials: 'same-origin' })
   })
 
-  it('rejects a wrong password in the local demo', () => {
-    sessionStorage.clear()
+  it('shows an error when the server rejects the credentials', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 401 } as Response)
 
     render(<MemoryRouter><AdminLogin /></MemoryRouter>)
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong-password' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'incorrect' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Username or password is incorrect.')
-    expect(fetch).not.toHaveBeenCalled()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Username or password is incorrect.')
   })
 })
