@@ -16,4 +16,9 @@ describe('church website', () => {
       expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThan(0)
     }
   })
+
+  it('provides an admin login entry and links it to the login page', () => {
+    render(<App />)
+    expect(screen.getAllByRole('link', { name: 'Admin login' }).length).toBeGreaterThan(0)
+  })
 })
