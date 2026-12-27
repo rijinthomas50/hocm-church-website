@@ -1,8 +1,0 @@
-{
-  "name": "mbhc-admin-api",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "setup-admin": "node ../scripts/setup-admin.mjs"
-  }
-}
