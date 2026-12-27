@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { NavLink, Navigate, useNavigate } from 'react-router-dom'
 import { CrossIcon } from './icons'
@@ -6,86 +6,41 @@ import { getContent, saveContent } from './contentStore'
 import type { EventItem, Service, Sermon, Leader, Announcement } from './contentStore'
 
 type AdminTab = 'events' | 'announcements' | 'services' | 'sermons' | 'leaders' | 'contact' | 'account'
-
-type AuthState =
-  | { status: 'loading' }
-  | { status: 'error'; message: string }
-  | { status: 'unauthenticated' }
-  | { status: 'authenticated'; username: string }
-
-async function getAdminSession(): Promise<string | null> {
-  const response = await fetch('/api/admin/session', { credentials: 'same-origin' })
-  if (response.status === 401) return null
-  if (!response.ok) throw new Error(`Authentication check failed (${response.status}).`)
-  const body: unknown = await response.json()
-  if (!body || typeof body !== 'object' || !('username' in body) || typeof body.username !== 'string') {
-    throw new Error('The authentication API returned an invalid session.')
-  }
-  return body.username
-}
-
-function useAdminAuth() {
-  const [auth, setAuth] = useState<AuthState>({ status: 'loading' })
-
-  useEffect(() => {
-    let active = true
-    getAdminSession().then((username) => {
-      if (!active) return
-      if (!username) {
-        setAuth({ status: 'unauthenticated' })
-      } else {
-        setAuth({ status: 'authenticated', username })
-      }
-    }).catch((error: unknown) => {
-      if (active) setAuth({ status: 'error', message: error instanceof Error ? error.message : 'Unable to verify your sign-in.' })
-    })
-    return () => { active = false }
-  }, [])
-
-  return auth
-}
+const DEMO_SESSION_KEY = 'mbhc-local-demo-admin'
+const DEMO_USERNAME = 'admin'
+const DEMO_PASSWORD = 'admin@123'
 
 export function AdminLogin() {
   const navigate = useNavigate()
-  const [username, setUsername] = useState('')
+  const [username, setUsername] = useState('admin')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const [submitting, setSubmitting] = useState(false)
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
-    setSubmitting(true)
-    try {
-      const response = await fetch('/api/admin/login', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      })
-      if (response.status === 401) {
-        setError('Username or password is incorrect.')
-        return
-      }
-      if (!response.ok) throw new Error(`Sign-in failed (${response.status}).`)
+    if (username.trim() === DEMO_USERNAME && password === DEMO_PASSWORD) {
+      sessionStorage.setItem(DEMO_SESSION_KEY, 'authenticated')
       navigate('/admin')
-    } catch (loginError) {
-      setError(loginError instanceof Error ? loginError.message : 'Unable to sign in. Please try again.')
-    } finally {
-      setSubmitting(false)
+    } else {
+      setError('Username or password is incorrect.')
     }
+  }
+
+  if (!import.meta.env.DEV) {
+    return <div className="admin-login"><div className="admin-login__card"><div className="admin-login__brand"><CrossIcon /> MBHC Admin</div><h1>Admin sign-in disabled</h1><p>This local demo login is not enabled on the deployed website. Configure real server-side authentication before enabling admin access there.</p><NavLink className="admin-login__back" to="/">View public website</NavLink></div></div>
   }
 
   return (
     <div className="admin-login">
       <form className="admin-login__card" onSubmit={submit}>
         <div className="admin-login__brand"><CrossIcon /> MBHC Admin</div>
-        <h1>Admin sign in</h1>
-        <p>Sign in with the admin username and password.</p>
+        <h1>Local demo sign in</h1>
+        <p>This demo-only login is not secure and must not be used on a deployed site.</p>
         <label className="admin-field"><span>Username</span><input type="text" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required /></label>
         <label className="admin-field"><span>Password</span><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
         {error && <div className="admin-error" role="alert">{error}</div>}
-        <button className="admin-primary" type="submit" disabled={submitting}>{submitting ? 'Signing in…' : 'Sign in'}</button>
+        <button className="admin-primary" type="submit">Sign in</button>
         <NavLink className="admin-login__back" to="/">View public website</NavLink>
       </form>
     </div>
@@ -95,13 +50,13 @@ export function AdminLogin() {
 export function AdminApp() {
   const [tab, setTab] = useState<AdminTab>('events')
   const [content, setContent] = useState(getContent)
-  const auth = useAdminAuth()
+  const navigate = useNavigate()
+  const [authenticated, setAuthenticated] = useState(() => import.meta.env.DEV && sessionStorage.getItem(DEMO_SESSION_KEY) === 'authenticated')
 
-  if (auth.status === 'loading') return <div className="admin-auth-status">Checking admin access…</div>
-  if (auth.status === 'error') {
-    return <div className="admin-auth-status" role="alert"><h1>Could not verify sign-in</h1><p>{auth.message}</p><a className="admin-primary" href="/admin">Try again</a></div>
+  if (!import.meta.env.DEV) {
+    return <div className="admin-auth-status"><h1>Admin dashboard disabled</h1><p>The local demo dashboard is not enabled in the deployed website.</p><NavLink to="/">Return to public website</NavLink></div>
   }
-  if (auth.status === 'unauthenticated') return <Navigate to="/admin/login" replace />
+  if (!authenticated) return <Navigate to="/admin/login" replace />
 
   function updateContent(nextContent: typeof content) {
     setContent(nextContent)
@@ -118,6 +73,12 @@ export function AdminApp() {
     ['account', 'Admin Account'],
   ]
 
+  function logout() {
+    sessionStorage.removeItem(DEMO_SESSION_KEY)
+    setAuthenticated(false)
+    navigate('/admin/login')
+  }
+
   return (
     <div className="admin-shell">
       <aside className="admin-sidebar">
@@ -127,11 +88,11 @@ export function AdminApp() {
             <button key={id} className={tab === id ? 'admin-nav active' : 'admin-nav'} onClick={() => setTab(id)} type="button">{label}</button>
           ))}
         </nav>
-        <form className="admin-logout" action="/api/admin/logout" method="post"><button className="admin-nav admin-nav--logout" type="submit">Sign out</button></form>
+        <button className="admin-nav admin-nav--logout" onClick={logout} type="button">Sign out</button>
       </aside>
       <main className="admin-main">
         <header className="admin-header">
-          <div><span className="admin-eyebrow">Website management · {auth.username}</span><h1>{tabs.find(([id]) => id === tab)?.[1]}</h1></div>
+          <div><span className="admin-eyebrow">Local demo · admin</span><h1>{tabs.find(([id]) => id === tab)?.[1]}</h1></div>
           <NavLink className="admin-view-site" to="/">View website</NavLink>
         </header>
         {tab === 'events' && <EventsEditor content={content} updateContent={updateContent} />}
@@ -272,7 +233,7 @@ function ContactEditor({ content, updateContent }: EditorProps) {
 }
 
 function AccountPanel() {
-  return <div className="admin-panel"><h2>Single admin account</h2><p className="admin-muted">The server verifies one username against a salted password hash. The default username is <strong>admin</strong>; the password is private and is never stored as readable text in the website.</p><ol className="admin-access-steps"><li>Run <code>npm run setup-admin --prefix api</code> in a terminal to set or change the single admin password.</li><li>For Vercel, configure the hashed credential JSON as <code>ADMIN_CREDENTIAL_JSON</code> and a random <code>ADMIN_SESSION_SECRET</code> in the project environment variables, then redeploy.</li></ol><p className="admin-muted">Do not use a shared or publicly known default password, commit the credential file, or send passwords in chat. See the README for setup details.</p></div>
+  return <div className="admin-panel"><h2>Local demo authentication</h2><p className="admin-muted">This browser-only demo is not real security. The password is loaded from the ignored <code>.env.development.local</code> file and must never be deployed.</p><p className="admin-muted">Admin content is stored only in this browser. Configure server-side authentication and shared storage before deployment.</p></div>
 }
 
 function AdminFields({ children }: { children: ReactNode }) {
