@@ -28,6 +28,18 @@ describe('admin authentication', () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce({ ok: true, status: 200 } as Response)
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ authenticated: true }) } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          initialized: true,
+          content: {
+            events: [], announcements: [], services: [], sermons: [], leaders: [],
+            contact: { address: '', phone: '', email: '', officeHours: '' },
+            about: { mission: '' },
+          },
+        }),
+      } as Response)
 
     render(<MemoryRouter initialEntries={['/admin/login']}><Routes><Route path="/admin" element={<AdminApp />} /><Route path="/admin/login" element={<AdminLogin />} /></Routes></MemoryRouter>)
 
@@ -37,6 +49,7 @@ describe('admin authentication', () => {
     expect(await screen.findByRole('heading', { name: 'Events' })).toBeInTheDocument()
     expect(fetch).toHaveBeenNthCalledWith(1, '/api/admin/login', expect.objectContaining({ method: 'POST' }))
     expect(fetch).toHaveBeenNthCalledWith(2, '/api/admin/session', { credentials: 'same-origin' })
+    expect(fetch).toHaveBeenNthCalledWith(3, '/api/content', { cache: 'no-store', credentials: 'same-origin' })
   })
 
   it('shows an error when the server rejects the credentials', async () => {

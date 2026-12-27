@@ -41,6 +41,7 @@ function getCookie(headers = {}) {
 }
 
 function isValidSession(token, username, secret) {
+  if (token.length > 2048) return false
   const [payload, signature, extra] = token.split('.')
   if (!payload || !signature || extra !== undefined) return false
 
@@ -55,6 +56,12 @@ function isValidSession(token, username, secret) {
     if (error instanceof SyntaxError) return false
     throw error
   }
+}
+
+export function isAdminAuthenticated(request) {
+  const config = getAuthConfig()
+  const token = getCookie(request.headers)
+  return Boolean(token && isValidSession(token, config.username, config.secret))
 }
 
 function cookieOptions() {
@@ -101,8 +108,7 @@ export function handleAdminSession(request) {
   if (request.method !== 'GET') return result(405, { error: 'Method not allowed.' }, { Allow: 'GET' })
 
   const config = getAuthConfig()
-  const token = getCookie(request.headers)
-  if (!token || !isValidSession(token, config.username, config.secret)) {
+  if (!isAdminAuthenticated(request)) {
     return result(401, { authenticated: false })
   }
   return result(200, { authenticated: true, username: config.username })
