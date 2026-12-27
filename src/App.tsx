@@ -1,4 +1,5 @@
 ﻿import { NavLink, Route, BrowserRouter, Routes } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
 import type { PropsWithChildren } from 'react'
 import './App.css'
 
@@ -7,6 +8,25 @@ type IconProps = { className?: string }
 function CrossIcon({ className = 'preview-icon' }: IconProps) { return <svg className={className} viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 7h8M5 11h14" /></svg> }
 function ClockIcon({ className = 'preview-icon' }: IconProps) { return <svg className={className} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg> }
 function ImageIcon({ className = 'preview-icon' }: IconProps) { return <svg className={className} viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="10" r="1.5" /><path d="M4 17l5-4 3 2 4-5 5 7" /></svg> }
+
+const backgroundVideoUrl = new URL('../bg_videos/shooting_stars_bg.mp4', import.meta.url).href
+
+function BackgroundVideo() {
+  const videoRef = useRef<HTMLVideoElement>(null)
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+
+    video.playbackRate = 0.8
+  }, [])
+
+  return <div className="preview-background" aria-hidden="true">
+    <video ref={videoRef} className="preview-background__video" autoPlay muted loop playsInline preload="metadata" tabIndex={-1}>
+      <source src={backgroundVideoUrl} type="video/mp4" />
+    </video>
+  </div>
+}
 
 function Layout({ children }: PropsWithChildren) {
   const nav = [['/', 'Home'], ['/about', 'About'], ['/worship', 'Worship'], ['/ministries', 'Ministries'], ['/media', 'Media'], ['/visit', 'Visit']] as const
@@ -28,7 +48,7 @@ function Layout({ children }: PropsWithChildren) {
 
 function Home() {
   return <Layout>
-    <section className="preview-hero"><div className="preview-hero__eyebrow">Sunday worship · Everyone is welcome</div><h1 className="preview-hero__title">Come and share in worship, fellowship, and grace.</h1><p className="preview-hero__subtitle">Mar Barsouma Hermon Orthodox Syrian Church, Makkulam welcomes you to our heavenly home.</p><div className="preview-hero__actions"><NavLink className="preview-btn preview-btn--on-primary" to="/visit">Plan your visit</NavLink><NavLink className="preview-btn preview-btn--ghost" to="/worship">View service times</NavLink></div></section>
+    <section className="preview-hero"><div className="preview-hero__eyebrow">Good Day · Everyone is welcome</div><h1 className="preview-hero__title">Come and share in worship, fellowship, and grace.</h1><p className="preview-hero__subtitle">Mar Barsouma Hermon Orthodox Syrian Church welcomes you to our heavenly home.</p><div className="preview-hero__actions"><NavLink className="preview-btn preview-btn--on-primary" to="/visit">Plan your visit</NavLink><NavLink className="preview-btn preview-btn--ghost" to="/worship">View service times</NavLink></div></section>
     <section className="preview-kpi-row"><article className="preview-kpi"><div className="preview-kpi__label">Holy Qurbana</div><div className="preview-kpi__value">8:00 AM</div><div className="preview-card__meta"><ClockIcon /> Main Church</div></article><article className="preview-kpi"><div className="preview-kpi__label">Next gathering</div><div className="preview-kpi__value">29 Dec</div><div className="preview-card__meta">Parish Day Celebration</div></article></section>
     <section><div className="preview-section-heading"><h2>What’s happening</h2><NavLink className="preview-header__action" to="/ministries">View parish calendar</NavLink></div><div className="preview-grid"><article className="preview-card"><span className="preview-badge preview-badge--success"><span className="preview-badge__dot" />Youth</span><h3 className="preview-card__title">Youth Fellowship</h3><p className="preview-card__body">Sunday at 5:00 PM · Community Hall</p><p className="preview-card__meta">Malayalam</p></article><article className="preview-card"><span className="preview-badge"><span className="preview-badge__dot" />Formation</span><h3 className="preview-card__title">Sunday School</h3><p className="preview-card__body">Sunday at 9:30 AM · Parish Hall</p><p className="preview-card__meta">Children</p></article><article className="preview-card"><span className="preview-badge preview-badge--warning"><span className="preview-badge__dot" />Celebration</span><h3 className="preview-card__title">Parish Day Celebration</h3><p className="preview-card__body">29 December · Church Grounds</p><p className="preview-card__meta">Malayalam and English</p></article></div></section>
   </Layout>
@@ -57,5 +77,25 @@ function Visit() {
   return <Layout><section className="preview-hero"><div className="preview-hero__eyebrow">Welcome</div><h1 className="preview-hero__title">Planning your first visit</h1><p className="preview-hero__subtitle">Join us 15 minutes before a service for a relaxed welcome.</p></section><section className="preview-two-column"><div className="preview-map"><div className="preview-media-placeholder__label"><svg className="preview-icon preview-icon--lg" viewBox="0 0 24 24"><path d="M12 21s7-7 7-12a7 7 0 10-14 0c0 5 7 12 7 12z" /><circle cx="12" cy="9" r="2.5" /></svg>Map · Makkulam, Pathanapuram</div></div><div className="preview-card"><span className="preview-badge">Visit details</span><h2>Mar Barsouma Hermon Orthodox Syrian Church</h2><address className="preview-address">Makkulam, Pathanapuram, Kerala, India</address><div className="preview-list"><div className="preview-list__row"><strong><ClockIcon />Service arrival</strong><span>15 minutes before service</span></div><div className="preview-list__row"><strong>Accessibility</strong><span>Step-free entrance and seating to confirm</span></div><div className="preview-list__row"><strong>Office hours</strong><span>To be confirmed</span></div><div className="preview-list__row"><strong>Contact</strong><span>Phone and email to be confirmed</span></div></div></div></section><section className="preview-form"><div className="preview-section-heading"><div><span className="preview-badge">Parish office</span><h2>Contact us</h2></div><span className="preview-card__meta">English · മലയാളം</span></div><div className="preview-form__field"><label className="preview-form__label" htmlFor="name">Name</label><input className="preview-form__input" id="name" defaultValue="Your name" /></div><div className="preview-form__field"><label className="preview-form__label" htmlFor="email">Email</label><input className="preview-form__input" id="email" defaultValue="name@example.com" /></div><div className="preview-form__field"><label className="preview-form__label" htmlFor="message">Message</label><textarea className="preview-form__textarea" id="message" defaultValue="How can we help?" /></div><div className="preview-form__actions"><NavLink className="preview-btn preview-btn--secondary" to="/worship">View service times</NavLink><NavLink className="preview-btn preview-btn--primary" to="/visit">Send message</NavLink></div></section></Layout>
 }
 
-function App() { return <BrowserRouter><Routes><Route path="/" element={<Home />} /><Route path="/about" element={<About />} /><Route path="/worship" element={<Worship />} /><Route path="/ministries" element={<Ministries />} /><Route path="/media" element={<Media />} /><Route path="/visit" element={<Visit />} /><Route path="*" element={<Home />} /></Routes></BrowserRouter> }
+function App() {
+  const [showIntro, setShowIntro] = useState(true)
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setShowIntro(false), 3300)
+    return () => window.clearTimeout(timeout)
+  }, [])
+
+  return <BrowserRouter>
+    <BackgroundVideo />
+    <div className={`preview-site${showIntro ? ' preview-site--intro' : ''}`} inert={showIntro}>
+      <Routes><Route path="/" element={<Home />} /><Route path="/about" element={<About />} /><Route path="/worship" element={<Worship />} /><Route path="/ministries" element={<Ministries />} /><Route path="/media" element={<Media />} /><Route path="/visit" element={<Visit />} /><Route path="*" element={<Home />} /></Routes>
+    </div>
+    {showIntro && <div className="preview-intro" role="status" aria-live="polite">
+      <div className="preview-intro__copy">
+        <h1 className="preview-intro__title">Mar Barsouma Hermon Orthodox Syrian Church</h1>
+        <p className="preview-intro__location">Makkulam, Pathanapuram</p>
+      </div>
+    </div>}
+  </BrowserRouter>
+}
 export default App
