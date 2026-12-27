@@ -1,1 +1,3 @@
 node_modules
+api/admin-users.json
+api/local.settings.json
