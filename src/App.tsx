@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PropsWithChildren } from 'react'
 import { AdminApp, AdminLogin } from './Admin'
-import { useChurchContent } from './contentStore'
+import { ChurchContentProvider, useChurchContent, useChurchContentError } from './contentStore'
 import './App.css'
 
 type IconProps = { className?: string }
@@ -32,6 +32,7 @@ function BackgroundVideo() {
 
 function Layout({ children }: PropsWithChildren) {
   const nav = [['/', 'Home'], ['/about', 'About'], ['/worship', 'Worship'], ['/ministries', 'Ministries'], ['/media', 'Media'], ['/visit', 'Visit']] as const
+  const contentError = useChurchContentError()
   return <div className="preview-root">
     <header className="preview-header">
       <NavLink className="preview-header__brand" to="/" aria-label="Church home">
@@ -43,7 +44,7 @@ function Layout({ children }: PropsWithChildren) {
     <nav className="preview-nav" aria-label="Main navigation">
       {nav.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `preview-nav__link${isActive ? ' preview-nav__link--active' : ''}`}>{label}</NavLink>)}
     </nav>
-    <main className="preview-main">{children}</main>
+    <main className="preview-main">{contentError && <div className="preview-error" role="alert"><div className="preview-error__copy"><strong>Shared parish content could not be refreshed</strong><span>{contentError}</span></div></div>}{children}</main>
     <footer className="preview-footer"><span>© 2026 Mar Barsouma Hermon Orthodox Syrian Church</span><span><NavLink to="/visit">Makkulam, Pathanapuram</NavLink> · English · മലയാളം</span></footer>
   </div>
 }
@@ -114,12 +115,14 @@ function AppContent() {
     </Routes>
   }
 
-  return <>
-    <BackgroundVideo />
-    <div className={`preview-site${showIntro ? ' preview-site--intro' : ''}`} inert={showIntro}>
-      <Routes><Route path="/" element={<Home />} /><Route path="/about" element={<About />} /><Route path="/worship" element={<Worship />} /><Route path="/ministries" element={<Ministries />} /><Route path="/media" element={<Media />} /><Route path="/visit" element={<Visit />} /><Route path="*" element={<Home />} /></Routes>
-    </div>
-    {showIntro && <div className="preview-intro" role="status" aria-live="polite"><div className="preview-intro__copy"><h1 className="preview-intro__title">Mar Barsouma Hermon Orthodox Syrian Church</h1><p className="preview-intro__location">Makkulam, Pathanapuram</p></div></div>}
-  </>
+  return <ChurchContentProvider>
+    <>
+      <BackgroundVideo />
+      <div className={`preview-site${showIntro ? ' preview-site--intro' : ''}`} inert={showIntro}>
+        <Routes><Route path="/" element={<Home />} /><Route path="/about" element={<About />} /><Route path="/worship" element={<Worship />} /><Route path="/ministries" element={<Ministries />} /><Route path="/media" element={<Media />} /><Route path="/visit" element={<Visit />} /><Route path="*" element={<Home />} /></Routes>
+      </div>
+      {showIntro && <div className="preview-intro" role="status" aria-live="polite"><div className="preview-intro__copy"><h1 className="preview-intro__title">Mar Barsouma Hermon Orthodox Syrian Church</h1><p className="preview-intro__location">Makkulam, Pathanapuram</p></div></div>}
+    </>
+  </ChurchContentProvider>
 }
 export default App

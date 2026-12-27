@@ -6,7 +6,7 @@ Admin login is handled by server-side Vercel Functions under `api/admin`. The pa
 
 ### Local development
 
-Copy `.env.development.local.example` to `.env.development.local` and set a local username, password, and session secret. In PowerShell, use `Copy-Item .env.development.local.example .env.development.local`. Keep this file private; it is ignored by Git. The session secret must contain at least 32 bytes.
+Create a Neon Postgres database, then copy `.env.development.local.example` to `.env.development.local` and set `DATABASE_URL` to its pooled connection string along with a local username, password, and session secret. In PowerShell, use `Copy-Item .env.development.local.example .env.development.local`. Keep this file private; it is ignored by Git. The session secret must contain at least 32 bytes.
 
 Run the frontend and local API together:
 
@@ -18,15 +18,16 @@ The website runs at `http://localhost:5174`; Vite proxies `/api` requests to the
 
 ### Vercel deployment
 
-In the Vercel project, open **Settings → Environment Variables** and add these as **Secret** values for **Production** (and Preview if you want admin access on preview deployments):
+Create a Neon Postgres database using the Vercel Marketplace integration or Neon console. In the Vercel project, open **Environment Variables** and add the following as **Secret** values:
 
+- `DATABASE_URL` — Neon pooled connection string. Select Production and Preview, using the same database value for both if those deployments should share content.
 - `ADMIN_USERNAME` — for example, `admin`
 - `ADMIN_PASSWORD` — use a unique, strong password. Do not use the demo password shared in chat.
 - `ADMIN_SESSION_SECRET` — a random secret of at least 32 bytes. Generate one locally with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and do not share it.
 
-Do not prefix these names with `VITE_`; that prefix would expose values to browser code. Save the variables, push the code containing the `api/admin` functions, and let Vercel create a new deployment. Vercel runs those functions automatically; no separate production API process is needed.
+Do not prefix these names with `VITE_`; that prefix would expose values to browser code. The content table is created automatically the first time the shared content API runs. Save the variables, push the code containing the `api` functions, and let Vercel create a new deployment. Vercel runs those functions automatically; no separate production API process is needed.
 
-Admin content is still stored in browser local storage and is not shared with visitors or other browsers. A shared database and content API are needed to publish edits to all visitors.
+If the admin page detects edits saved in the old browser-only store, it offers a one-time **Publish existing browser edits** action to copy them to Neon. After that, admin changes to events, announcements, services, sermons, leadership, contact, and about content are saved to the shared database. Public pages refresh shared content periodically and when opened.
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

@@ -1,15 +1,13 @@
 import { createServer } from 'node:http'
-import {
-  AuthConfigurationError,
-  handleAdminLogin,
-  handleAdminLogout,
-  handleAdminSession,
-} from './auth.js'
+import { AuthConfigurationError, handleAdminLogin, handleAdminLogout, handleAdminSession } from './auth.js'
+import { ContentConfigurationError, ContentStorageError } from './contentErrors.js'
+import { handleContent } from './content.js'
 
 const routes = new Map([
   ['/api/admin/login', handleAdminLogin],
   ['/api/admin/session', handleAdminSession],
   ['/api/admin/logout', handleAdminLogout],
+  ['/api/content', handleContent],
 ])
 
 async function readBody(request) {
@@ -30,7 +28,7 @@ const server = createServer(async (request, response) => {
 
   try {
     const body = request.method === 'POST' ? await readBody(request) : undefined
-    const result = action({ method: request.method, headers: request.headers, body })
+    const result = await action({ method: request.method, headers: request.headers, body })
     response.writeHead(result.status, {
       'Content-Type': 'application/json; charset=utf-8',
       ...result.headers,
@@ -46,6 +44,17 @@ const server = createServer(async (request, response) => {
       console.error('Admin authentication environment variables are missing or invalid.')
       response.writeHead(500, { 'Content-Type': 'application/json' })
       response.end(JSON.stringify({ error: 'Admin authentication is not configured.' }))
+      return
+    }
+    if (error instanceof ContentConfigurationError) {
+      console.error('DATABASE_URL is not configured for shared content.')
+      response.writeHead(500, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify({ error: 'Shared content storage is not configured.' }))
+      return
+    }
+    if (error instanceof ContentStorageError) {
+      response.writeHead(503, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify({ error: 'Shared content storage is unavailable.' }))
       return
     }
     console.error('Local admin API request failed.', error)

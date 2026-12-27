@@ -1,4 +1,5 @@
 import React from 'react'
+import defaultContentJson from '../shared/defaultContent.json'
 
 export type EventItem = {
   id: string
@@ -61,67 +62,107 @@ export type ChurchContent = {
 
 const STORAGE_KEY = 'mbhc-admin-content'
 
-const defaultContent: ChurchContent = {
-  events: [
-    { id: '1', title: 'Youth Fellowship', date: '2026-12-31', time: '5:00 PM', location: 'Community Hall', category: 'Youth', language: 'Malayalam', status: 'Upcoming' },
-    { id: '2', title: 'Sunday School', date: '2027-01-03', time: '9:30 AM', location: 'Parish Hall', category: 'Formation', language: 'English', status: 'Active' },
-    { id: '3', title: 'Parish Day Celebration', date: '2026-12-29', time: '10:30 AM', location: 'Church Grounds', category: 'Celebration', language: 'Malayalam', status: 'Confirmed' },
-  ],
-  announcements: [
-    { id: '1', title: 'Welcome to our parish', body: 'Everyone is welcome to worship and fellowship with us.', date: '2026-12-20', published: true },
-  ],
-  services: [
-    { id: '1', name: 'Saturday Evening Prayer', time: '6:00 PM', language: 'Malayalam', location: 'Main Church' },
-    { id: '2', name: 'Sunday Holy Qurbana', time: '10:30 AM', language: 'Malayalam', location: 'Main Church' },
-    { id: '3', name: 'Wednesday Evening Prayer', time: '6:30 PM', language: 'English', location: 'Chapel' },
-  ],
-  sermons: [
-    { id: '1', title: 'Walking in Grace', speaker: 'Parish Vicar', date: '2026-12-20', language: 'English', url: '' },
-    { id: '2', title: 'പ്രകാശത്തിൻ്റെയും പ്രത്യാശയുടെയും ദൂതൻ', speaker: 'Parish Vicar', date: '2026-12-13', language: 'Malayalam', url: '' },
-    { id: '3', title: 'Advent Hope', speaker: 'Assistant Vicar', date: '2026-12-06', language: 'English', url: '' },
-  ],
-  leaders: [
-    { id: '1', name: 'Rev. Fr. [Name]', role: 'Vicar' },
-    { id: '2', name: '[Name]', role: 'Church Secretary' },
-    { id: '3', name: '[Name]', role: 'Church Trustee' },
-  ],
-  contact: {
-    address: 'Makkulam, Pathanapuram, Kerala, India',
-    phone: 'To be confirmed',
-    email: 'To be confirmed',
-    officeHours: 'To be confirmed',
-  },
-  about: {
-    mission: 'We nurture Christ-centred life through Orthodox liturgy, formation, pastoral care, and service across every generation.',
-  },
+const defaultContent = defaultContentJson as ChurchContent
+
+export function isChurchContent(value: unknown): value is ChurchContent {
+  if (!value || typeof value !== 'object') return false
+  const content = value as Record<string, unknown>
+  const contact = content.contact as Record<string, unknown> | undefined
+  const about = content.about as Record<string, unknown> | undefined
+  return ['events', 'announcements', 'services', 'sermons', 'leaders'].every((key) => Array.isArray(content[key])) &&
+    Boolean(contact) && ['address', 'phone', 'email', 'officeHours'].every((key) => typeof contact?.[key] === 'string') &&
+    Boolean(about) && typeof about?.mission === 'string'
 }
 
-export function getContent(): ChurchContent {
+export function getStoredContent(): ChurchContent | null {
   try {
     const saved = localStorage.getItem(STORAGE_KEY)
-    return saved ? { ...defaultContent, ...JSON.parse(saved) } : defaultContent
+    if (!saved) return null
+    const stored = JSON.parse(saved) as Partial<ChurchContent>
+    const content = {
+      ...defaultContent,
+      ...stored,
+      contact: { ...defaultContent.contact, ...stored.contact },
+      about: { ...defaultContent.about, ...stored.about },
+    }
+    return isChurchContent(content) ? content : null
   } catch {
-    return defaultContent
+    return null
   }
 }
 
+export function getContent(): ChurchContent {
+  return getStoredContent() ?? defaultContent
+}
+
 export function saveContent(content: ChurchContent) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(content))
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(content))
+  } catch (error) {
+    console.warn('Shared content was saved remotely but could not be cached in this browser.', error)
+  }
   window.dispatchEvent(new CustomEvent('church-content-updated'))
 }
 
-export function useChurchContent() {
+type ChurchContentContextValue = {
+  content: ChurchContent
+  error: string
+}
+
+const ChurchContentContext = React.createContext<ChurchContentContextValue>({
+  content: defaultContent,
+  error: '',
+})
+
+export function ChurchContentProvider({ children }: { children: React.ReactNode }) {
   const [content, setContent] = React.useState(getContent)
+  const [error, setError] = React.useState('')
 
   React.useEffect(() => {
+    let active = true
+    let loading = false
+    const refresh = async () => {
+      if (loading) return
+      loading = true
+      try {
+        const response = await fetch('/api/content', { cache: 'no-store' })
+        if (!response.ok) throw new Error('Shared content request failed.')
+        const result = await response.json() as { content?: unknown }
+        if (!isChurchContent(result.content)) throw new Error('Shared content response is invalid.')
+        if (active) {
+          setContent(result.content)
+          setError('')
+        }
+      } catch {
+        if (active) setError('Shared church content is unavailable. Displayed information may be outdated.')
+      } finally {
+        loading = false
+      }
+    }
     const update = () => setContent(getContent())
+    void refresh()
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refresh()
+    }, 30_000)
+    window.addEventListener('focus', refresh)
     window.addEventListener('church-content-updated', update)
     window.addEventListener('storage', update)
     return () => {
+      active = false
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refresh)
       window.removeEventListener('church-content-updated', update)
       window.removeEventListener('storage', update)
     }
   }, [])
 
-  return content
+  return React.createElement(ChurchContentContext.Provider, { value: { content, error } }, children)
+}
+
+export function useChurchContent() {
+  return React.useContext(ChurchContentContext).content
+}
+
+export function useChurchContentError() {
+  return React.useContext(ChurchContentContext).error
 }

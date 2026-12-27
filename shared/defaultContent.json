@@ -1,0 +1,34 @@
+{
+  "events": [
+    { "id": "1", "title": "Youth Fellowship", "date": "2026-12-31", "time": "5:00 PM", "location": "Community Hall", "category": "Youth", "language": "Malayalam", "status": "Upcoming" },
+    { "id": "2", "title": "Sunday School", "date": "2027-01-03", "time": "9:30 AM", "location": "Parish Hall", "category": "Formation", "language": "English", "status": "Active" },
+    { "id": "3", "title": "Parish Day Celebration", "date": "2026-12-29", "time": "10:30 AM", "location": "Church Grounds", "category": "Celebration", "language": "Malayalam", "status": "Confirmed" }
+  ],
+  "announcements": [
+    { "id": "1", "title": "Welcome to our parish", "body": "Everyone is welcome to worship and fellowship with us.", "date": "2026-12-20", "published": true }
+  ],
+  "services": [
+    { "id": "1", "name": "Saturday Evening Prayer", "time": "6:00 PM", "language": "Malayalam", "location": "Main Church" },
+    { "id": "2", "name": "Sunday Holy Qurbana", "time": "10:30 AM", "language": "Malayalam", "location": "Main Church" },
+    { "id": "3", "name": "Wednesday Evening Prayer", "time": "6:30 PM", "language": "English", "location": "Chapel" }
+  ],
+  "sermons": [
+    { "id": "1", "title": "Walking in Grace", "speaker": "Parish Vicar", "date": "2026-12-20", "language": "English", "url": "" },
+    { "id": "2", "title": "പ്രകാശത്തിൻ്റെയും പ്രത്യാശയുടെയും ദൂതൻ", "speaker": "Parish Vicar", "date": "2026-12-13", "language": "Malayalam", "url": "" },
+    { "id": "3", "title": "Advent Hope", "speaker": "Assistant Vicar", "date": "2026-12-06", "language": "English", "url": "" }
+  ],
+  "leaders": [
+    { "id": "1", "name": "Rev. Fr. [Name]", "role": "Vicar" },
+    { "id": "2", "name": "[Name]", "role": "Church Secretary" },
+    { "id": "3", "name": "[Name]", "role": "Church Trustee" }
+  ],
+  "contact": {
+    "address": "Makkulam, Pathanapuram, Kerala, India",
+    "phone": "To be confirmed",
+    "email": "To be confirmed",
+    "officeHours": "To be confirmed"
+  },
+  "about": {
+    "mission": "We nurture Christ-centred life through Orthodox liturgy, formation, pastoral care, and service across every generation."
+  }
+}

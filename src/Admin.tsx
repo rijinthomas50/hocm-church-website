@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { NavLink, Navigate, useNavigate } from 'react-router-dom'
 import { CrossIcon } from './icons'
-import { getContent, saveContent } from './contentStore'
+import { getContent, getStoredContent, isChurchContent, saveContent } from './contentStore'
 import type { EventItem, Service, Sermon, Leader, Announcement } from './contentStore'
 
 type AdminTab = 'events' | 'announcements' | 'services' | 'sermons' | 'leaders' | 'contact' | 'account'
@@ -62,6 +62,12 @@ export function AdminApp() {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null)
   const [authError, setAuthError] = useState('')
   const [signOutError, setSignOutError] = useState('')
+  const [contentLoading, setContentLoading] = useState(true)
+  const [contentLoadError, setContentLoadError] = useState('')
+  const [saveError, setSaveError] = useState('')
+  const [saveNotice, setSaveNotice] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [needsImport, setNeedsImport] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -91,15 +97,77 @@ export function AdminApp() {
     return () => { active = false }
   }, [])
 
+  useEffect(() => {
+    if (authenticated !== true) return
+    let active = true
+    async function loadContent() {
+      try {
+        const response = await fetch('/api/content', { cache: 'no-store', credentials: 'same-origin' })
+        if (!response.ok) throw new Error('Shared content could not be loaded.')
+        const result = await response.json() as { content?: unknown; initialized?: boolean }
+        if (!isChurchContent(result.content) || typeof result.initialized !== 'boolean') {
+          throw new Error('Shared content response is invalid.')
+        }
+        const savedBrowserContent = result.initialized ? null : getStoredContent()
+        if (active) {
+          setContent(savedBrowserContent ?? result.content)
+          setNeedsImport(Boolean(savedBrowserContent))
+          setContentLoading(false)
+        }
+      } catch {
+        if (active) {
+          setContentLoadError('Shared content could not be loaded. Check the DATABASE_URL environment variable and try again.')
+          setContentLoading(false)
+        }
+      }
+    }
+    void loadContent()
+    return () => { active = false }
+  }, [authenticated])
+
   if (authError) {
     return <div className="admin-auth-status" role="alert"><h1>Unable to verify admin session</h1><p>{authError}</p><NavLink to="/admin/login">Return to admin sign in</NavLink></div>
   }
   if (authenticated === null) return <div className="admin-auth-status">Checking admin session…</div>
   if (!authenticated) return <Navigate to="/admin/login" replace />
+  if (contentLoading) return <div className="admin-auth-status">Loading shared parish content…</div>
+  if (contentLoadError) return <div className="admin-auth-status" role="alert"><h1>Shared content unavailable</h1><p>{contentLoadError}</p><NavLink to="/admin/login">Return to admin sign in</NavLink></div>
 
-  function updateContent(nextContent: typeof content) {
-    setContent(nextContent)
-    saveContent(nextContent)
+  async function updateContent(nextContent: typeof content): Promise<boolean> {
+    setSaving(true)
+    setSaveError('')
+    setSaveNotice('')
+    try {
+      const response = await fetch('/api/content', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(nextContent),
+      })
+      if (response.status === 401) {
+        setAuthenticated(false)
+        return false
+      }
+      if (!response.ok) {
+        setSaveError('Changes could not be saved to the shared site. Please try again.')
+        return false
+      }
+      const result = await response.json() as { content?: unknown }
+      if (!isChurchContent(result.content)) {
+        setSaveError('The server returned invalid content. Your changes were not confirmed.')
+        return false
+      }
+      setContent(result.content)
+      saveContent(result.content)
+      setNeedsImport(false)
+      setSaveNotice('Changes saved to the shared site.')
+      return true
+    } catch {
+      setSaveError('Unable to reach shared content storage. Your changes were not saved.')
+      return false
+    } finally {
+      setSaving(false)
+    }
   }
 
   const tabs: [AdminTab, string][] = [
@@ -144,6 +212,10 @@ export function AdminApp() {
           <NavLink className="admin-view-site" to="/">View website</NavLink>
         </header>
         {signOutError && <div className="admin-error" role="alert">{signOutError}</div>}
+        {saveError && <div className="admin-error" role="alert">{saveError}</div>}
+        {saving && <p role="status">Saving changes…</p>}
+        {saveNotice && <p role="status">{saveNotice}</p>}
+        {needsImport && <div className="admin-panel" role="status"><h2>Existing browser edits found</h2><p className="admin-muted">These edits are only in this browser so far. Publish them once to copy them into the shared database for all visitors.</p><button className="admin-primary" type="button" disabled={saving} onClick={() => { void updateContent(content) }}>Publish existing browser edits</button></div>}
         {tab === 'events' && <EventsEditor content={content} updateContent={updateContent} />}
         {tab === 'announcements' && <AnnouncementsEditor content={content} updateContent={updateContent} />}
         {tab === 'services' && <ServicesEditor content={content} updateContent={updateContent} />}
@@ -158,19 +230,18 @@ export function AdminApp() {
 
 type EditorProps = {
   content: ReturnType<typeof getContent>
-  updateContent: (content: ReturnType<typeof getContent>) => void
+  updateContent: (content: ReturnType<typeof getContent>) => Promise<boolean>
 }
 
 function EventsEditor({ content, updateContent }: EditorProps) {
   const empty: EventItem = { id: '', title: '', date: '', time: '', location: '', category: 'Parish', language: 'Malayalam', status: 'Upcoming' }
   const [draft, setDraft] = useState<EventItem>(empty)
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
     const saved = { ...draft, id: draft.id || crypto.randomUUID() }
     const events = draft.id ? content.events.map((item) => item.id === draft.id ? saved : item) : [...content.events, saved]
-    updateContent({ ...content, events })
-    setDraft(empty)
+    if (await updateContent({ ...content, events })) setDraft(empty)
   }
 
   return (
@@ -188,7 +259,7 @@ function EventsEditor({ content, updateContent }: EditorProps) {
         </AdminFields>
         <div className="admin-actions"><button className="admin-primary" type="submit">{draft.id ? 'Save changes' : 'Add event'}</button>{draft.id && <button className="admin-secondary" type="button" onClick={() => setDraft(empty)}>Cancel</button>}</div>
       </form>
-      <AdminTable items={content.events} onEdit={setDraft} onDelete={(id) => updateContent({ ...content, events: content.events.filter((item) => item.id !== id) })} />
+      <AdminTable items={content.events} onEdit={setDraft} onDelete={(id) => { void updateContent({ ...content, events: content.events.filter((item) => item.id !== id) }) }} />
     </div>
   )
 }
@@ -196,12 +267,11 @@ function EventsEditor({ content, updateContent }: EditorProps) {
 function AnnouncementsEditor({ content, updateContent }: EditorProps) {
   const empty: Announcement = { id: '', title: '', body: '', date: '', published: true }
   const [draft, setDraft] = useState<Announcement>(empty)
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
     const saved = { ...draft, id: draft.id || crypto.randomUUID() }
     const announcements = draft.id ? content.announcements.map((item) => item.id === draft.id ? saved : item) : [...content.announcements, saved]
-    updateContent({ ...content, announcements })
-    setDraft(empty)
+    if (await updateContent({ ...content, announcements })) setDraft(empty)
   }
   return <div className="admin-grid"><form className="admin-panel" onSubmit={submit}><h2>{draft.id ? 'Edit announcement' : 'Add announcement'}</h2><AdminFields>
     <label className="admin-field"><span>Title</span><input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} required /></label>
@@ -209,17 +279,17 @@ function AnnouncementsEditor({ content, updateContent }: EditorProps) {
     <label className="admin-field admin-field--wide"><span>Message</span><textarea value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} required /></label>
     <label className="admin-check"><input type="checkbox" checked={draft.published} onChange={(event) => setDraft({ ...draft, published: event.target.checked })} /> Published</label>
   </AdminFields><div className="admin-actions"><button className="admin-primary" type="submit">Save announcement</button>{draft.id && <button className="admin-secondary" type="button" onClick={() => setDraft(empty)}>Cancel</button>}</div></form>
-  <AdminTable items={content.announcements} onEdit={setDraft} onDelete={(id) => updateContent({ ...content, announcements: content.announcements.filter((item) => item.id !== id) })} /></div>
+  <AdminTable items={content.announcements} onEdit={setDraft} onDelete={(id) => { void updateContent({ ...content, announcements: content.announcements.filter((item) => item.id !== id) }) }} /></div>
 }
 
 function ServicesEditor({ content, updateContent }: EditorProps) {
   const empty: Service = { id: '', name: '', time: '', language: 'Malayalam', location: 'Main Church' }
   const [draft, setDraft] = useState<Service>(empty)
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
     const saved = { ...draft, id: draft.id || crypto.randomUUID() }
     const services = draft.id ? content.services.map((item) => item.id === draft.id ? saved : item) : [...content.services, saved]
-    updateContent({ ...content, services }); setDraft(empty)
+    if (await updateContent({ ...content, services })) setDraft(empty)
   }
   return <div className="admin-grid"><form className="admin-panel" onSubmit={submit}><h2>{draft.id ? 'Edit service' : 'Add service'}</h2><AdminFields>
     <label className="admin-field"><span>Service</span><input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} required /></label>
@@ -227,17 +297,17 @@ function ServicesEditor({ content, updateContent }: EditorProps) {
     <label className="admin-field"><span>Language</span><select value={draft.language} onChange={(event) => setDraft({ ...draft, language: event.target.value })}><option>Malayalam</option><option>English</option></select></label>
     <label className="admin-field"><span>Location</span><input value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} required /></label>
   </AdminFields><div className="admin-actions"><button className="admin-primary" type="submit">Save service</button>{draft.id && <button className="admin-secondary" type="button" onClick={() => setDraft(empty)}>Cancel</button>}</div></form>
-  <AdminTable items={content.services} onEdit={setDraft} onDelete={(id) => updateContent({ ...content, services: content.services.filter((item) => item.id !== id) })} /></div>
+  <AdminTable items={content.services} onEdit={setDraft} onDelete={(id) => { void updateContent({ ...content, services: content.services.filter((item) => item.id !== id) }) }} /></div>
 }
 
 function SermonsEditor({ content, updateContent }: EditorProps) {
   const empty: Sermon = { id: '', title: '', speaker: '', date: '', language: 'Malayalam', url: '' }
   const [draft, setDraft] = useState<Sermon>(empty)
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
     const saved = { ...draft, id: draft.id || crypto.randomUUID() }
     const sermons = draft.id ? content.sermons.map((item) => item.id === draft.id ? saved : item) : [...content.sermons, saved]
-    updateContent({ ...content, sermons }); setDraft(empty)
+    if (await updateContent({ ...content, sermons })) setDraft(empty)
   }
   return <div className="admin-grid"><form className="admin-panel" onSubmit={submit}><h2>{draft.id ? 'Edit sermon' : 'Add sermon'}</h2><AdminFields>
     <label className="admin-field"><span>Title</span><input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} required /></label>
@@ -246,31 +316,31 @@ function SermonsEditor({ content, updateContent }: EditorProps) {
     <label className="admin-field"><span>Language</span><select value={draft.language} onChange={(event) => setDraft({ ...draft, language: event.target.value })}><option>Malayalam</option><option>English</option></select></label>
     <label className="admin-field admin-field--wide"><span>Media URL</span><input type="url" value={draft.url} onChange={(event) => setDraft({ ...draft, url: event.target.value })} placeholder="https://" /></label>
   </AdminFields><div className="admin-actions"><button className="admin-primary" type="submit">Save sermon</button>{draft.id && <button className="admin-secondary" type="button" onClick={() => setDraft(empty)}>Cancel</button>}</div></form>
-  <AdminTable items={content.sermons} onEdit={setDraft} onDelete={(id) => updateContent({ ...content, sermons: content.sermons.filter((item) => item.id !== id) })} /></div>
+  <AdminTable items={content.sermons} onEdit={setDraft} onDelete={(id) => { void updateContent({ ...content, sermons: content.sermons.filter((item) => item.id !== id) }) }} /></div>
 }
 
 function LeadersEditor({ content, updateContent }: EditorProps) {
   const empty: Leader = { id: '', name: '', role: '' }
   const [draft, setDraft] = useState<Leader>(empty)
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
     const saved = { ...draft, id: draft.id || crypto.randomUUID() }
     const leaders = draft.id ? content.leaders.map((item) => item.id === draft.id ? saved : item) : [...content.leaders, saved]
-    updateContent({ ...content, leaders }); setDraft(empty)
+    if (await updateContent({ ...content, leaders })) setDraft(empty)
   }
   return <div className="admin-grid"><form className="admin-panel" onSubmit={submit}><h2>{draft.id ? 'Edit leader' : 'Add leader'}</h2><AdminFields>
     <label className="admin-field"><span>Name</span><input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} required /></label>
     <label className="admin-field"><span>Role</span><input value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value })} required /></label>
   </AdminFields><div className="admin-actions"><button className="admin-primary" type="submit">Save leader</button>{draft.id && <button className="admin-secondary" type="button" onClick={() => setDraft(empty)}>Cancel</button>}</div></form>
-  <AdminTable items={content.leaders} onEdit={setDraft} onDelete={(id) => updateContent({ ...content, leaders: content.leaders.filter((item) => item.id !== id) })} /></div>
+  <AdminTable items={content.leaders} onEdit={setDraft} onDelete={(id) => { void updateContent({ ...content, leaders: content.leaders.filter((item) => item.id !== id) }) }} /></div>
 }
 
 function ContactEditor({ content, updateContent }: EditorProps) {
   const [contact, setContact] = useState(content.contact)
   const [about, setAbout] = useState(content.about)
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
-    updateContent({ ...content, contact, about })
+    await updateContent({ ...content, contact, about })
   }
   return <form className="admin-panel" onSubmit={submit}><h2>Public contact and about details</h2><AdminFields>
     <label className="admin-field admin-field--wide"><span>Address</span><input value={contact.address} onChange={(event) => setContact({ ...contact, address: event.target.value })} /></label>
@@ -282,7 +352,7 @@ function ContactEditor({ content, updateContent }: EditorProps) {
 }
 
 function AccountPanel() {
-  return <div className="admin-panel"><h2>Server-side authentication</h2><p className="admin-muted">The admin password is stored as a server environment variable and is never sent to the browser. Sessions use an HttpOnly cookie.</p><p className="admin-muted">Admin content is still stored only in this browser. A shared database is required to publish edits to all visitors.</p></div>
+  return <div className="admin-panel"><h2>Server-side authentication</h2><p className="admin-muted">The admin password is stored as a server environment variable and is never sent to the browser. Sessions use an HttpOnly cookie.</p><p className="admin-muted">Parish content is saved to the shared database and is visible to visitors on every device.</p></div>
 }
 
 function AdminFields({ children }: { children: ReactNode }) {

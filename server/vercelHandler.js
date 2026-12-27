@@ -1,9 +1,10 @@
 import { AuthConfigurationError } from './auth.js'
+import { ContentConfigurationError, ContentStorageError } from './contentErrors.js'
 
 export function createVercelHandler(action) {
-  return function handler(request, response) {
+  return async function handler(request, response) {
     try {
-      const result = action(request)
+      const result = await action(request)
       response.setHeader('Cache-Control', 'no-store')
       for (const [name, value] of Object.entries(result.headers)) {
         response.setHeader(name, value)
@@ -16,6 +17,13 @@ export function createVercelHandler(action) {
       if (error instanceof AuthConfigurationError) {
         console.error('Admin authentication environment variables are missing or invalid.')
         return response.status(500).json({ error: 'Admin authentication is not configured.' })
+      }
+      if (error instanceof ContentConfigurationError) {
+        console.error('DATABASE_URL is not configured for shared content.')
+        return response.status(500).json({ error: 'Shared content storage is not configured.' })
+      }
+      if (error instanceof ContentStorageError) {
+        return response.status(503).json({ error: 'Shared content storage is unavailable.' })
       }
       throw error
     }
