@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { handleAdminLogin, handleAdminLogout, handleAdminSession } from './handlers.js'
 
-const settingsFile = fileURLToPath(new URL('../local.settings.json', import.meta.url))
+const settingsFile = fileURLToPath(new URL('../api/local.settings.json', import.meta.url))
 const maxBodyBytes = 16 * 1024
 
 try {

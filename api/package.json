@@ -2,12 +2,7 @@
   "name": "mbhc-admin-api",
   "private": true,
   "type": "module",
-  "main": "src/functions/*.js",
   "scripts": {
-    "start": "node src/localServer.js",
-    "add-admin": "node scripts/add-admin.mjs"
-  },
-  "dependencies": {
-    "@azure/functions": "^4.7.2"
+    "setup-admin": "node ../scripts/setup-admin.mjs"
   }
 }

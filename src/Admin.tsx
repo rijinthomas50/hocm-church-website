@@ -11,17 +11,17 @@ type AuthState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
   | { status: 'unauthenticated' }
-  | { status: 'authenticated'; email: string }
+  | { status: 'authenticated'; username: string }
 
 async function getAdminSession(): Promise<string | null> {
   const response = await fetch('/api/admin/session', { credentials: 'same-origin' })
   if (response.status === 401) return null
   if (!response.ok) throw new Error(`Authentication check failed (${response.status}).`)
   const body: unknown = await response.json()
-  if (!body || typeof body !== 'object' || !('email' in body) || typeof body.email !== 'string') {
+  if (!body || typeof body !== 'object' || !('username' in body) || typeof body.username !== 'string') {
     throw new Error('The authentication API returned an invalid session.')
   }
-  return body.email
+  return body.username
 }
 
 function useAdminAuth() {
@@ -29,12 +29,12 @@ function useAdminAuth() {
 
   useEffect(() => {
     let active = true
-    getAdminSession().then((email) => {
+    getAdminSession().then((username) => {
       if (!active) return
-      if (!email) {
+      if (!username) {
         setAuth({ status: 'unauthenticated' })
       } else {
-        setAuth({ status: 'authenticated', email })
+        setAuth({ status: 'authenticated', username })
       }
     }).catch((error: unknown) => {
       if (active) setAuth({ status: 'error', message: error instanceof Error ? error.message : 'Unable to verify your sign-in.' })
@@ -47,7 +47,7 @@ function useAdminAuth() {
 
 export function AdminLogin() {
   const navigate = useNavigate()
-  const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -61,10 +61,10 @@ export function AdminLogin() {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ username, password }),
       })
       if (response.status === 401) {
-        setError('Email or password is incorrect.')
+        setError('Username or password is incorrect.')
         return
       }
       if (!response.ok) throw new Error(`Sign-in failed (${response.status}).`)
@@ -81,8 +81,8 @@ export function AdminLogin() {
       <form className="admin-login__card" onSubmit={submit}>
         <div className="admin-login__brand"><CrossIcon /> MBHC Admin</div>
         <h1>Admin sign in</h1>
-        <p>Sign in with the email and password provided by the parish website owner.</p>
-        <label className="admin-field"><span>Email</span><input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+        <p>Sign in with the admin username and password.</p>
+        <label className="admin-field"><span>Username</span><input type="text" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required /></label>
         <label className="admin-field"><span>Password</span><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
         {error && <div className="admin-error" role="alert">{error}</div>}
         <button className="admin-primary" type="submit" disabled={submitting}>{submitting ? 'Signing in…' : 'Sign in'}</button>
@@ -131,7 +131,7 @@ export function AdminApp() {
       </aside>
       <main className="admin-main">
         <header className="admin-header">
-          <div><span className="admin-eyebrow">Website management · {auth.email}</span><h1>{tabs.find(([id]) => id === tab)?.[1]}</h1></div>
+          <div><span className="admin-eyebrow">Website management · {auth.username}</span><h1>{tabs.find(([id]) => id === tab)?.[1]}</h1></div>
           <NavLink className="admin-view-site" to="/">View website</NavLink>
         </header>
         {tab === 'events' && <EventsEditor content={content} updateContent={updateContent} />}
@@ -272,7 +272,7 @@ function ContactEditor({ content, updateContent }: EditorProps) {
 }
 
 function AccountPanel() {
-  return <div className="admin-panel"><h2>Managing admin credentials</h2><p className="admin-muted">Admin accounts are verified by the server against email and salted password hashes. Passwords are never stored as readable text in this website.</p><ol className="admin-access-steps"><li>On the server, run <code>node api/scripts/add-admin.mjs</code> once per admin to create or update an account in the private <code>api/admin-users.json</code> file.</li><li>For deployment, keep the same hashed user list in the backend setting <code>ADMIN_USERS_JSON</code>, and configure a long random <code>ADMIN_SESSION_SECRET</code>.</li><li>Remove the user entry and restart/redeploy the API to revoke access. Their next session check will fail.</li></ol><p className="admin-muted">Do not commit the private user file or send passwords in chat. See the README for local setup and deployment notes.</p></div>
+  return <div className="admin-panel"><h2>Single admin account</h2><p className="admin-muted">The server verifies one username against a salted password hash. The default username is <strong>admin</strong>; the password is private and is never stored as readable text in the website.</p><ol className="admin-access-steps"><li>Run <code>npm run setup-admin --prefix api</code> in a terminal to set or change the single admin password.</li><li>For Vercel, configure the hashed credential JSON as <code>ADMIN_CREDENTIAL_JSON</code> and a random <code>ADMIN_SESSION_SECRET</code> in the project environment variables, then redeploy.</li></ol><p className="admin-muted">Do not use a shared or publicly known default password, commit the credential file, or send passwords in chat. See the README for setup details.</p></div>
 }
 
 function AdminFields({ children }: { children: ReactNode }) {

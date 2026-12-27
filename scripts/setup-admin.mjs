@@ -1,10 +1,10 @@
 import { createInterface } from 'node:readline/promises'
 import { stdin, stdout } from 'node:process'
-import { readFile, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { createAdminRecord } from '../src/auth.js'
+import { createAdminCredential } from '../server/auth.js'
 
-const usersFile = fileURLToPath(new URL('../admin-users.json', import.meta.url))
+const credentialFile = fileURLToPath(new URL('../api/admin-credential.json', import.meta.url))
 const readline = createInterface({ input: stdin, output: stdout })
 
 async function readHidden(prompt) {
@@ -38,26 +38,15 @@ async function readHidden(prompt) {
 }
 
 try {
-  const email = (await readline.question('Admin email: ')).trim().toLowerCase()
+  const username = (await readline.question('Admin username [admin]: ')).trim() || 'admin'
   readline.close()
   const password = await readHidden('Admin password (hidden): ')
   const confirmation = await readHidden('Confirm password (hidden): ')
   if (password !== confirmation) throw new Error('Passwords do not match.')
 
-  let users = []
-  try {
-    const existing = JSON.parse(await readFile(usersFile, 'utf8'))
-    if (!Array.isArray(existing.users)) throw new Error('The admin user file has an invalid format.')
-    users = existing.users
-  } catch (error) {
-    if (!(error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT')) throw error
-  }
-
-  const record = await createAdminRecord(email, password)
-  const updatedUsers = users.filter((user) => user.email.toLowerCase() !== record.email)
-  updatedUsers.push(record)
-  await writeFile(usersFile, `${JSON.stringify({ users: updatedUsers }, null, 2)}\n`, { mode: 0o600 })
-  stdout.write(`Saved hashed credentials for ${record.email} in the private admin user file.\n`)
+  const credential = await createAdminCredential(username, password)
+  await writeFile(credentialFile, `${JSON.stringify(credential, null, 2)}\n`, { mode: 0o600 })
+  stdout.write(`Saved the single admin credential hash for ${credential.username}.\n`)
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Could not add admin.')
   process.exitCode = 1

@@ -2,17 +2,17 @@
 
 ## Admin sign-in and access
 
-The admin login uses a server-side Azure Functions API. Passwords are never stored as readable text or sent to the browser as a credential list. Each user record contains a per-user salt and scrypt password hash. Successful sign-in creates an eight-hour, signed, `HttpOnly`, `SameSite=Strict` session cookie.
+The admin login uses Vercel Functions under `api/admin`. There is one admin username (default: `admin`). Its password is stored as a per-account salt and scrypt hash on the server, never as readable text in the browser. Successful sign-in creates an eight-hour, signed, `HttpOnly`, `SameSite=Strict` session cookie.
 
-### Add or update an admin
+### Set or change the admin password
 
-Run this in an interactive terminal for each account:
+Run this in an interactive terminal:
 
 ```powershell
-npm run add-admin --prefix api
+npm run setup-admin --prefix api
 ```
 
-Enter the admin email and a password of at least 12 characters when prompted. Password input is hidden. The command creates or updates the ignored, local-only `api/admin-users.json` file; it never writes the plaintext password.
+Leave the username as `admin` or enter a different one. Choose a password of at least 12 characters; password entry is hidden. The command creates or replaces the ignored `api/admin-credential.json` file containing only a salted hash. Do not use a public default such as `admin@123`.
 
 ### Local development
 
@@ -20,16 +20,16 @@ Enter the admin email and a password of at least 12 characters when prompted. Pa
 npm run dev
 ```
 
-This starts the frontend at `http://localhost:5174` and the local admin API on port 7071 together. The local API creates an in-memory session secret when one is not configured; sessions are invalidated when the API restarts. Add an admin first with the command above.
+This starts the frontend at `http://localhost:5174` and the local admin API on port 7071 together. The local API creates an in-memory session secret when one is not configured; sessions are invalidated when the API restarts. Set the single admin credential with the command above.
 
-### Azure deployment
+### Vercel deployment
 
-Deploy the app as an Azure Static Web App with `api` as the API location. In the Static Web App's **Environment variables** configuration, add:
+Vercel automatically deploys the Node.js handlers in `api/admin` along with the Vite website. In the Vercel project, open **Settings → Environment Variables** and add these for the Production environment:
 
-- `ADMIN_USERS_JSON`: the JSON content from the private admin user file (hashed credentials only).
+- `ADMIN_CREDENTIAL_JSON`: the JSON content from the private `api/admin-credential.json` file (it contains only a password hash).
 - `ADMIN_SESSION_SECRET`: a randomly generated secret of at least 32 bytes. Do not reuse the local secret.
 
-Never commit `api/admin-users.json`, `api/local.settings.json`, or plaintext passwords. To revoke an account, remove its record from the user list and restart/redeploy the API. The session endpoint checks the current user list, so removed or password-updated accounts lose access immediately.
+Save the variables and redeploy. Vercel runs the API on demand; no separate server process needs to be started in production. Never commit `api/admin-credential.json` or plaintext passwords. Remove the old `ADMIN_USERS_JSON` Vercel variable if it was previously configured. To change the password, run the setup command again, update `ADMIN_CREDENTIAL_JSON`, and redeploy. The session endpoint checks the current credential version, invalidating existing sessions after a password change.
 
 **Content storage limitation:** content edits are currently stored in browser local storage. They are not shared across different admins' browsers or published to all visitors. A shared database and server-side content API must be connected before using the CMS for live parish content.
 

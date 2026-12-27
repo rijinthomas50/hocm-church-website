@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n API,UI \"npm run dev:api\" \"vite --port 5174\"",
-    "dev:api": "npm run start --prefix api",
+    "dev:api": "node server/localServer.js",
+    "setup-admin": "node scripts/setup-admin.mjs",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test": "vitest run",
