@@ -1,9 +1,0 @@
-{
-  "IsEncrypted": false,
-  "Values": {
-    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
-    "FUNCTIONS_WORKER_RUNTIME": "node",
-    "ADMIN_SESSION_SECRET": "replace-with-a-random-secret-at-least-32-bytes-long",
-    "ADMIN_COOKIE_SECURE": "false"
-  }
-}

@@ -10,9 +10,9 @@ afterEach(() => {
 })
 
 describe('admin authentication', () => {
-  it('provides an email and password sign-in form', () => {
+  it('provides a username and password sign-in form', () => {
     render(<MemoryRouter><AdminLogin /></MemoryRouter>)
-    expect(screen.getByLabelText('Email')).toHaveAttribute('type', 'email')
+    expect(screen.getByLabelText('Username')).toHaveAttribute('type', 'text')
     expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password')
   })
 
@@ -30,7 +30,7 @@ describe('admin authentication', () => {
   it('allows an active admin session to open the dashboard', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ email: 'admin@example.org' }),
+      json: async () => ({ username: 'admin' }),
     }))
 
     render(<MemoryRouter initialEntries={['/admin']}><Routes><Route path="/admin" element={<AdminApp />} /><Route path="/admin/login" element={<AdminLogin />} /></Routes></MemoryRouter>)
