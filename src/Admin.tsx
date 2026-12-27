@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { NavLink, Navigate, useNavigate } from 'react-router-dom'
 import { CrossIcon } from './icons'
@@ -6,41 +6,49 @@ import { getContent, saveContent } from './contentStore'
 import type { EventItem, Service, Sermon, Leader, Announcement } from './contentStore'
 
 type AdminTab = 'events' | 'announcements' | 'services' | 'sermons' | 'leaders' | 'contact' | 'account'
-const DEMO_SESSION_KEY = 'mbhc-local-demo-admin'
-const DEMO_USERNAME = 'admin'
-const DEMO_PASSWORD = 'admin@123'
 
 export function AdminLogin() {
   const navigate = useNavigate()
   const [username, setUsername] = useState('admin')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
-    if (username.trim() === DEMO_USERNAME && password === DEMO_PASSWORD) {
-      sessionStorage.setItem(DEMO_SESSION_KEY, 'authenticated')
-      navigate('/admin')
-    } else {
-      setError('Username or password is incorrect.')
+    setSubmitting(true)
+    try {
+      const response = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ username: username.trim(), password }),
+      })
+      if (response.ok) {
+        navigate('/admin', { replace: true })
+      } else if (response.status === 401) {
+        setError('Username or password is incorrect.')
+      } else {
+        setError('Admin sign-in is unavailable. Check the server configuration and try again.')
+      }
+    } catch {
+      setError('Unable to reach the admin service. Please try again.')
+    } finally {
+      setSubmitting(false)
     }
-  }
-
-  if (!import.meta.env.DEV) {
-    return <div className="admin-login"><div className="admin-login__card"><div className="admin-login__brand"><CrossIcon /> MBHC Admin</div><h1>Admin sign-in disabled</h1><p>This local demo login is not enabled on the deployed website. Configure real server-side authentication before enabling admin access there.</p><NavLink className="admin-login__back" to="/">View public website</NavLink></div></div>
   }
 
   return (
     <div className="admin-login">
       <form className="admin-login__card" onSubmit={submit}>
         <div className="admin-login__brand"><CrossIcon /> MBHC Admin</div>
-        <h1>Local demo sign in</h1>
-        <p>This demo-only login is not secure and must not be used on a deployed site.</p>
+        <h1>Admin sign in</h1>
+        <p>Sign in to manage parish website content.</p>
         <label className="admin-field"><span>Username</span><input type="text" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required /></label>
         <label className="admin-field"><span>Password</span><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
         {error && <div className="admin-error" role="alert">{error}</div>}
-        <button className="admin-primary" type="submit">Sign in</button>
+        <button className="admin-primary" type="submit" disabled={submitting}>{submitting ? 'Signing in…' : 'Sign in'}</button>
         <NavLink className="admin-login__back" to="/">View public website</NavLink>
       </form>
     </div>
@@ -51,11 +59,42 @@ export function AdminApp() {
   const [tab, setTab] = useState<AdminTab>('events')
   const [content, setContent] = useState(getContent)
   const navigate = useNavigate()
-  const [authenticated, setAuthenticated] = useState(() => import.meta.env.DEV && sessionStorage.getItem(DEMO_SESSION_KEY) === 'authenticated')
+  const [authenticated, setAuthenticated] = useState<boolean | null>(null)
+  const [authError, setAuthError] = useState('')
+  const [signOutError, setSignOutError] = useState('')
 
-  if (!import.meta.env.DEV) {
-    return <div className="admin-auth-status"><h1>Admin dashboard disabled</h1><p>The local demo dashboard is not enabled in the deployed website.</p><NavLink to="/">Return to public website</NavLink></div>
+  useEffect(() => {
+    let active = true
+    async function checkSession() {
+      try {
+        const response = await fetch('/api/admin/session', { credentials: 'same-origin' })
+        if (!active) return
+        if (response.status === 401) {
+          setAuthenticated(false)
+          return
+        }
+        if (!response.ok) {
+          setAuthError('The admin service could not verify your session. Check the server configuration.')
+          setAuthenticated(false)
+          return
+        }
+        const session = await response.json()
+        if (active) setAuthenticated(session.authenticated === true)
+      } catch {
+        if (active) {
+          setAuthError('Unable to reach the admin service. Please try again.')
+          setAuthenticated(false)
+        }
+      }
+    }
+    void checkSession()
+    return () => { active = false }
+  }, [])
+
+  if (authError) {
+    return <div className="admin-auth-status" role="alert"><h1>Unable to verify admin session</h1><p>{authError}</p><NavLink to="/admin/login">Return to admin sign in</NavLink></div>
   }
+  if (authenticated === null) return <div className="admin-auth-status">Checking admin session…</div>
   if (!authenticated) return <Navigate to="/admin/login" replace />
 
   function updateContent(nextContent: typeof content) {
@@ -73,10 +112,19 @@ export function AdminApp() {
     ['account', 'Admin Account'],
   ]
 
-  function logout() {
-    sessionStorage.removeItem(DEMO_SESSION_KEY)
-    setAuthenticated(false)
-    navigate('/admin/login')
+  async function logout() {
+    setSignOutError('')
+    try {
+      const response = await fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' })
+      if (!response.ok) {
+        setSignOutError('Sign out failed. Please try again.')
+        return
+      }
+      setAuthenticated(false)
+      navigate('/admin/login', { replace: true })
+    } catch {
+      setSignOutError('Unable to reach the admin service. Please try again.')
+    }
   }
 
   return (
@@ -92,9 +140,10 @@ export function AdminApp() {
       </aside>
       <main className="admin-main">
         <header className="admin-header">
-          <div><span className="admin-eyebrow">Local demo · admin</span><h1>{tabs.find(([id]) => id === tab)?.[1]}</h1></div>
+          <div><span className="admin-eyebrow">Admin · secure session</span><h1>{tabs.find(([id]) => id === tab)?.[1]}</h1></div>
           <NavLink className="admin-view-site" to="/">View website</NavLink>
         </header>
+        {signOutError && <div className="admin-error" role="alert">{signOutError}</div>}
         {tab === 'events' && <EventsEditor content={content} updateContent={updateContent} />}
         {tab === 'announcements' && <AnnouncementsEditor content={content} updateContent={updateContent} />}
         {tab === 'services' && <ServicesEditor content={content} updateContent={updateContent} />}
@@ -233,7 +282,7 @@ function ContactEditor({ content, updateContent }: EditorProps) {
 }
 
 function AccountPanel() {
-  return <div className="admin-panel"><h2>Local demo authentication</h2><p className="admin-muted">This browser-only demo is not real security. The password is loaded from the ignored <code>.env.development.local</code> file and must never be deployed.</p><p className="admin-muted">Admin content is stored only in this browser. Configure server-side authentication and shared storage before deployment.</p></div>
+  return <div className="admin-panel"><h2>Server-side authentication</h2><p className="admin-muted">The admin password is stored as a server environment variable and is never sent to the browser. Sessions use an HttpOnly cookie.</p><p className="admin-muted">Admin content is still stored only in this browser. A shared database is required to publish edits to all visitors.</p></div>
 }
 
 function AdminFields({ children }: { children: ReactNode }) {
